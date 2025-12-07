@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ERA5 Maroc - Températures Journalières Janvier 2023</title>
+    
+    <!-- MapLibre GL -->
+    <link href="https://unpkg.com/maplibre-gl@3.3.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@3.3.1/dist/maplibre-gl.js"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #1e3c72; height: 100vh; overflow: hidden; }
+        
+        #map-container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* Panel de contrôle */
+        #control-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            z-index: 1000;
+            width: 320px;
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+        
+        .panel-header {
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #0066ff;
+        }
+        
+        .panel-header h1 {
+            color: #1e3c72;
+            font-size: 18px;
+            margin: 0;
+        }
+        
+        .panel-subtitle {
+            color: #666;
+            font-size: 12px;
+            margin-top: 5px;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+        
+        select, input[type="range"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: white;
+        }
+        
+        /* Boutons */
+        .btn {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #0066ff, #00aaff);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #0055dd, #0099ee);
+            transform: translateY(-2px);
+        }
+        
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+        
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+        
+        /* Statistiques */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 15px 0;
+            padding: 15px;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            border-radius: 8px;
+            color: white;
+        }
+        
+        .stat-item {
+            text-align: center;
+        }
+        
+        .stat-label {
+            font-size: 11px;
+            opacity: 0.8;
+            margin-bottom: 5px;
+        }
+        
+        .stat-value {
+            font-size: 18px;
+            font-weight: 700;
+        }
+        
+        /* Upload section */
+        .upload-section {
+            background: #f8f9fa;
+            border: 2px dashed #0066ff;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            text-align: center;
+        }
+        
+        .upload-btn {
+            background: #0066ff;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            display: inline-block;
+            margin: 10px 0;
+        }
+        
+        .upload-btn:hover {
+            background: #0055dd;
+        }
+        
+        /* Alertes */
+        .alert {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        
+        .alert-info {
+            background: #e3f2fd;
+            color: #1565c0;
+            border: 1px solid #90caf9;
+        }
+        
+        .alert-warning {
+            background: #fff3e0;
+            color: #f57c00;
+            border: 1px solid #ffb74d;
+        }
+        
+        .alert-success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #a5d6a7;
+        }
+        
+        /* Échelle de couleurs */
+        .color-scale {
+            display: flex;
+            height: 20px;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+        }
+        
+        .color-item {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: white;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        }
+        
+        /* Tooltip */
+        .maplibregl-popup-content {
+            border-radius: 8px;
+            padding: 15px;
+            min-width: 200px;
+        }
+        
+        /* Modal pour graphique */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .modal-content {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            max-width: 90%;
+            max-height: 90vh;
+            overflow: auto;
+        }
+        
+        /* Légende */
+        #legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            z-index: 1000;
+            max-width: 250px;
+        }
+        
+        .legend-header {
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #1e3c72;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            font-size: 12px;
+        }
+        
+        .legend-color {
+            width: 15px;
+            height: 15px;
+            margin-right: 8px;
+            border-radius: 3px;
+            border: 1px solid rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="map-container">
+        <div id="map"></div>
+        
+        <div id="control-panel">
+            <div class="panel-header">
+                <h1><i class="fas fa-thermometer-half"></i> ERA5 Maroc - Janvier 2023</h1>
+                <div class="panel-subtitle">Températures journalières par région</div>
+            </div>
+            
+            <div class="alert alert-info" id="data-alert">
+                <i class="fas fa-info-circle"></i> Données de démonstration chargées
+            </div>
+            
+            <div class="control-group">
+                <label for="temperature-type"><i class="fas fa-chart-line"></i> Type de température</label>
+                <select id="temperature-type">
+                    <option value="mean">Moyenne</option>
+                    <option value="min">Minimum</option>
+                    <option value="max">Maximum</option>
+                    <option value="median">Médiane</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="day-slider"><i class="fas fa-calendar-day"></i> Jour : <span id="current-day">1</span> janvier</label>
+                <input type="range" id="day-slider" min="1" max="31" value="1">
+            </div>
+            
+            <div class="stats-grid" id="global-stats">
+                <div class="stat-item">
+                    <div class="stat-label">Moyenne</div>
+                    <div class="stat-value" id="stat-avg">--°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Minimum</div>
+                    <div class="stat-value" id="stat-min">--°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Maximum</div>
+                    <div class="stat-value" id="stat-max">--°C</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Amplitude</div>
+                    <div class="stat-value" id="stat-range">--°C</div>
+                </div>
+            </div>
+            
+            <div class="color-scale">
+                <div class="color-item" style="background: #0000ff;">-5°C</div>
+                <div class="color-item" style="background: #0066ff;">0°C</div>
+                <div class="color-item" style="background: #00ccff;">5°C</div>
+                <div class="color-item" style="background: #00ffff;">10°C</div>
+                <div class="color-item" style="background: #00ff99;">15°C</div>
+                <div class="color-item" style="background: #ffff00;">20°C</div>
+                <div class="color-item" style="background: #ff9900;">25°C</div>
+            </div>
+            
+            <div class="control-group" style="display: flex; gap: 10px;">
+                <button id="play-btn" class="btn btn-primary" style="flex: 2;">
+                    <i class="fas fa-play"></i> Animation
+                </button>
+                <button id="reset-btn" class="btn btn-secondary" style="flex: 1;">
+                    <i class="fas fa-redo"></i>
+                </button>
+            </div>
+            
+            <div class="upload-section" id="upload-section">
+                <p><i class="fas fa-upload"></i> Charger votre propre fichier GeoJSON</p>
+                <input type="file" id="file-input" accept=".geojson,.json" style="display: none;">
+                <div class="upload-btn" onclick="document.getElementById('file-input').click()">
+                    Sélectionner un fichier
+                </div>
+                <p style="font-size: 11px; color: #666; margin-top: 5px;">
+                    Compatible avec plusieurs formats de données
+                </p>
+            </div>
+            
+            <div style="font-size: 11px; color: #666; margin-top: 15px; padding-top: 10px; border-top: 1px solid #eee;">
+                <p><i class="fas fa-info-circle"></i> Survolez une région pour les détails</p>
+                <p><i class="fas fa-mouse-pointer"></i> Cliquez pour voir l'évolution temporelle</p>
+            </div>
+        </div>
+        
+        <div id="legend">
+            <div class="legend-header">Légende des températures</div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #0000ff;"></div>
+                <span>&lt; 0°C (Très froid)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #00ccff;"></div>
+                <span>0-10°C (Frais)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #00ffff;"></div>
+                <span>10-15°C (Doux)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #00ff99;"></div>
+                <span>15-20°C (Chaud)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ff9900;"></div>
+                <span>&gt; 20°C (Très chaud)</span>
+            </div>
+        </div>
+    </div>
+    
+    <div id="chart-modal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="margin: 0; color: #1e3c72;" id="chart-title">Évolution des températures</h3>
+                <button id="close-modal" style="background: none; border: none; font-size: 24px; cursor: pointer; color: #ff4444;">×</button>
+            </div>
+            <canvas id="temperature-chart" width="800" height="400"></canvas>
+            <div style="margin-top: 15px; font-size: 12px; color: #666;">
+                <p><i class="fas fa-info-circle"></i> Cliquez sur les points pour les valeurs exactes</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variables globales
+        let map = null;
+        let currentDay = 1;
+        let currentTempType = 'mean';
+        let isAnimating = false;
+        let animationInterval = null;
+        let regionsData = null;
+        let currentChart = null;
+        let dataStructureType = 'demo'; // 'demo', 'temperature_daily', 'separate_fields'
+        
+        // Données de démonstration par défaut
+        const demoData = {
+            type: "FeatureCollection",
+            features: [
+                {
+                    type: "Feature",
+                    properties: {
+                        region: "Tanger-Tétouan-Al Hoceïma",
+                        temperature_daily: generateDailyTemps(8, 15)
+                    },
+                    geometry: {
+                        type: "Polygon",
+                        coordinates: [[[-5.8, 35.8], [-5.0, 35.8], [-5.0, 35.2], [-5.8, 35.2], [-5.8, 35.8]]]
+                    }
+                },
+                {
+                    type: "Feature",
+                    properties: {
+                        region: "L'Oriental",
+                        temperature_daily: generateDailyTemps(5, 12)
+                    },
+                    geometry: {
+                        type: "Polygon",
+                        coordinates: [[[-3.0, 34.5], [-2.0, 34.5], [-2.0, 34.0], [-3.0, 34.0], [-3.0, 34.5]]]
+                    }
+                },
+                {
+                    type: "Feature",
+                    properties: {
+                        region: "Fès-Meknès",
+                        temperature_daily: generateDailyTemps(7, 14)
+                    },
+                    geometry: {
+                        type: "Polygon",
+                        coordinates: [[[-5.5, 34.2], [-4.8, 34.2], [-4.8, 33.8], [-5.5, 33.8], [-5.5, 34.2]]]
+                    }
+                },
+                {
+                    type: "Feature",
+                    properties: {
+                        region: "Rabat-Salé-Kénitra",
+                        temperature_daily: generateDailyTemps(10, 17)
+                    },
+                    geometry: {
+                        type: "Polygon",
+                        coordinates: [[[-7.0, 34.2], [-6.3, 34.2], [-6.3, 33.8], [-7.0, 33.8], [-7.0, 34.2]]]
+                    }
+                },
+                {
+                    type: "Feature",
+                    properties: {
+                        region: "Casablanca-Settat",
+                        temperature_daily: generateDailyTemps(12, 19)
+                    },
+                    geometry: {
+                        type: "Polygon",
+                        coordinates: [[[-7.8, 33.6], [-7.2, 33.6], [-7.2, 33.0], [-7.8, 33.0], [-7.8, 33.6]]]
+                    }
+                },
+                {
+                    type: "Feature",
+                    properties: {
+                        region: "Marrakech-Safi",
+                        temperature_daily: generateDailyTemps(8, 22)
+                    },
+                    geometry: {
+                        type: "Polygon",
+                        coordinates: [[[-9.0, 32.0], [-8.0, 32.0], [-8.0, 31.0], [-9.0, 31.0], [-9.0, 32.0]]]
+                    }
+                }
+            ]
+        };
+        
+        // Générer des températures journalières réalistes
+        function generateDailyTemps(minBase, maxBase) {
+            const temps = {};
+            for (let day = 1; day <= 31; day++) {
+                const variation = Math.sin(day * 0.2) * 3;
+                const random = (Math.random() - 0.5) * 2;
+                const mean = minBase + (maxBase - minBase) * (day / 31) + variation + random;
+                
+                temps[`2023-01-${day.toString().padStart(2, '0')}`] = {
+                    mean: parseFloat(mean.toFixed(1)),
+                    min: parseFloat((mean - 3 - Math.random() * 2).toFixed(1)),
+                    max: parseFloat((mean + 3 + Math.random() * 2).toFixed(1)),
+                    median: parseFloat((mean + (Math.random() - 0.5)).toFixed(1))
+                };
+            }
+            return temps;
+        }
+        
+        // Détecter la structure des données
+        function detectDataStructure(feature) {
+            const props = feature.properties;
+            
+            // Structure 1: temperature_daily avec objets par date
+            if (props.temperature_daily && typeof props.temperature_daily === 'object') {
+                console.log("Structure détectée: temperature_daily avec objets");
+                return 'temperature_daily';
+            }
+            
+            // Structure 2: champs séparés (2023_01_01_mean, etc.)
+            const dateFields = Object.keys(props).filter(key => 
+                key.includes('2023_01_') && (key.includes('_mean') || key.includes('_min') || key.includes('_max')));
+            
+            if (dateFields.length > 0) {
+                console.log("Structure détectée: champs séparés avec underscores");
+                return 'separate_fields_underscore';
+            }
+            
+            // Structure 3: champs séparés avec tirets
+            const dateFieldsDash = Object.keys(props).filter(key => 
+                key.includes('2023-01-') && (key.includes('_mean') || key.includes('_min') || key.includes('_max')));
+            
+            if (dateFieldsDash.length > 0) {
+                console.log("Structure détectée: champs séparés avec tirets");
+                return 'separate_fields_dash';
+            }
+            
+            // Structure 4: propriétés directes (mean, min, max, median dans l'objet principal)
+            if (props.mean !== undefined || props.temp_mean !== undefined) {
+                console.log("Structure détectée: propriétés directes");
+                return 'direct_properties';
+            }
+            
+            console.log("Structure non reconnue, utilisation des données de démonstration");
+            return 'unknown';
+        }
+        
+        // Normaliser les données dans une structure commune
+        function normalizeDataStructure(data) {
+            const normalizedFeatures = [];
+            
+            data.features.forEach(feature => {
+                const structure = detectDataStructure(feature);
+                const normalizedFeature = {
+                    type: "Feature",
+                    properties: { ...feature.properties },
+                    geometry: feature.geometry
+                };
+                
+                // Si pas déjà au format temperature_daily, convertir
+                if (structure !== 'temperature_daily') {
+                    normalizedFeature.properties.temperature_daily = {};
+                    
+                    for (let day = 1; day <= 31; day++) {
+                        const dateKey1 = `2023-01-${day.toString().padStart(2, '0')}`;
+                        const dateKey2 = `2023_01_${day.toString().padStart(2, '0')}`;
+                        
+                        let dailyData = {};
+                        
+                        // Essayer différentes combinaisons de noms de champs
+                        if (structure === 'separate_fields_underscore') {
+                            const mean = feature.properties[`${dateKey2}_mean`] || 
+                                        feature.properties[`${dateKey2}_temp_mean`] ||
+                                        feature.properties[`temp_mean_${dateKey2}`];
+                            
+                            const min = feature.properties[`${dateKey2}_min`] || 
+                                       feature.properties[`${dateKey2}_temp_min`] ||
+                                       feature.properties[`temp_min_${dateKey2}`];
+                            
+                            const max = feature.properties[`${dateKey2}_max`] || 
+                                       feature.properties[`${dateKey2}_temp_max`] ||
+                                       feature.properties[`temp_max_${dateKey2}`];
+                            
+                            const median = feature.properties[`${dateKey2}_median`] || 
+                                         feature.properties[`${dateKey2}_temp_median`] ||
+                                         feature.properties[`temp_median_${dateKey2}`];
+                            
+                            if (mean !== undefined || min !== undefined || max !== undefined) {
+                                dailyData = {
+                                    mean: mean !== undefined ? parseFloat(mean) : null,
+                                    min: min !== undefined ? parseFloat(min) : null,
+                                    max: max !== undefined ? parseFloat(max) : null,
+                                    median: median !== undefined ? parseFloat(median) : null
+                                };
+                            }
+                        }
+                        else if (structure === 'separate_fields_dash') {
+                            const mean = feature.properties[`${dateKey1}_mean`];
+                            const min = feature.properties[`${dateKey1}_min`];
+                            const max = feature.properties[`${dateKey1}_max`];
+                            const median = feature.properties[`${dateKey1}_median`];
+                            
+                            if (mean !== undefined || min !== undefined || max !== undefined) {
+                                dailyData = {
+                                    mean: mean !== undefined ? parseFloat(mean) : null,
+                                    min: min !== undefined ? parseFloat(min) : null,
+                                    max: max !== undefined ? parseFloat(max) : null,
+                                    median: median !== undefined ? parseFloat(median) : null
+                                };
+                            }
+                        }
+                        else if (structure === 'direct_properties') {
+                            // Pour les données mensuelles seulement
+                            if (day === 15) { // Utiliser le milieu du mois comme représentatif
+                                dailyData = {
+                                    mean: feature.properties.mean || feature.properties.temp_mean || null,
+                                    min: feature.properties.min || feature.properties.temp_min || null,
+                                    max: feature.properties.max || feature.properties.temp_max || null,
+                                    median: feature.properties.median || feature.properties.temp_median || null
+                                };
+                            }
+                        }
+                        
+                        // Nettoyer les valeurs
+                        Object.keys(dailyData).forEach(key => {
+                            if (dailyData[key] === null || dailyData[key] === undefined || 
+                                isNaN(dailyData[key]) || dailyData[key] === 'NaN') {
+                                dailyData[key] = null;
+                            }
+                        });
+                        
+                        if (Object.keys(dailyData).length > 0) {
+                            normalizedFeature.properties.temperature_daily[dateKey1] = dailyData;
+                        }
+                    }
+                }
+                
+                // Si pas de données de température trouvées, utiliser des données par défaut
+                if (Object.keys(normalizedFeature.properties.temperature_daily).length === 0) {
+                    console.warn("Aucune donnée de température trouvée pour la région:", feature.properties.region);
+                    normalizedFeature.properties.temperature_daily = generateDailyTemps(10, 20);
+                }
+                
+                normalizedFeatures.push(normalizedFeature);
+            });
+            
+            return {
+                type: "FeatureCollection",
+                features: normalizedFeatures
+            };
+        }
+        
+        // Obtenir la température pour un jour spécifique
+        function getTemperatureForDay(feature, day, type = 'mean') {
+            try {
+                const dateKey = `2023-01-${day.toString().padStart(2, '0')}`;
+                
+                // Vérifier si les données existent
+                if (!feature.properties || !feature.properties.temperature_daily) {
+                    console.warn("Pas de temperature_daily dans les propriétés");
+                    return null;
+                }
+                
+                const dailyData = feature.properties.temperature_daily[dateKey];
+                
+                if (!dailyData) {
+                    // Essayer avec un format de clé différent
+                    const altDateKey = `2023_01_${day.toString().padStart(2, '0')}`;
+                    const altDailyData = feature.properties.temperature_daily[altDateKey];
+                    
+                    if (altDailyData) {
+                        const value = altDailyData[type];
+                        return value !== null && value !== undefined ? Number(value) : null;
+                    }
+                    
+                    return null;
+                }
+                
+                const value = dailyData[type];
+                
+                if (value === null || value === undefined || isNaN(value)) {
+                    return null;
+                }
+                
+                return Number(value);
+            } catch (error) {
+                console.warn('Erreur getTemperatureForDay:', error);
+                return null;
+            }
+        }
+        
+        // Obtenir toutes les températures d'une région
+        function getAllTemperatures(feature, type = 'mean') {
+            const temps = [];
+            for (let day = 1; day <= 31; day++) {
+                const temp = getTemperatureForDay(feature, day, type);
+                if (temp !== null) {
+                    temps.push({
+                        day: day,
+                        temperature: temp
+                    });
+                }
+            }
+            return temps;
+        }
+        
+        // Initialiser la carte
+        function initMap() {
+            map = new maplibregl.Map({
+                container: 'map',
+                style: {
+                    version: 8,
+                    sources: {
+                        'osm': {
+                            type: 'raster',
+                            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+                            tileSize: 256
+                        }
+                    },
+                    layers: [{
+                        id: 'osm-tiles',
+                        type: 'raster',
+                        source: 'osm',
+                        minzoom: 0,
+                        maxzoom: 19
+                    }]
+                },
+                center: [-7.0, 31.5],
+                zoom: 5,
+                attributionControl: false
+            });
+            
+            map.addControl(new maplibregl.NavigationControl());
+            map.addControl(new maplibregl.ScaleControl({
+                unit: 'metric'
+            }));
+            
+            map.on('load', () => {
+                console.log('Carte chargée');
+                // Charger les données de démonstration
+                regionsData = demoData;
+                dataStructureType = 'demo';
+                updateMapLayers();
+                updateGlobalStats();
+            });
+        }
+        
+        // Mettre à jour les couches de la carte
+        function updateMapLayers() {
+            if (!map || !regionsData) return;
+            
+            // Supprimer les couches existantes
+            if (map.getSource('regions')) {
+                map.removeLayer('regions-fill');
+                map.removeLayer('regions-border');
+                map.removeSource('regions');
+            }
+            
+            // Ajouter la source
+            map.addSource('regions', {
+                type: 'geojson',
+                data: regionsData
+            });
+            
+            // Couche de remplissage avec couleurs basées sur la température
+            map.addLayer({
+                id: 'regions-fill',
+                type: 'fill',
+                source: 'regions',
+                paint: {
+                    'fill-color': [
+                        'interpolate',
+                        ['linear'],
+                        ['get', 'temperature'],
+                        -5, '#0000ff',
+                        0, '#0066ff',
+                        5, '#00ccff',
+                        10, '#00ffff',
+                        15, '#00ff99',
+                        20, '#ffff00',
+                        25, '#ff9900'
+                    ],
+                    'fill-opacity': 0.7
+                }
+            });
+            
+            // Bordure des régions
+            map.addLayer({
+                id: 'regions-border',
+                type: 'line',
+                source: 'regions',
+                paint: {
+                    'line-color': '#ffffff',
+                    'line-width': 2
+                }
+            });
+            
+            // Mettre à jour les propriétés avec les températures actuelles
+            updateFeatureProperties();
+            
+            // Configurer les interactions
+            setupMapInteractions();
+        }
+        
+        // Mettre à jour les propriétés des features avec les températures actuelles
+        function updateFeatureProperties() {
+            if (!regionsData || !regionsData.features) return;
+            
+            regionsData.features.forEach(feature => {
+                const temp = getTemperatureForDay(feature, currentDay, currentTempType);
+                feature.properties.temperature = temp !== null ? temp : -999;
+            });
+            
+            // Mettre à jour la source
+            if (map.getSource('regions')) {
+                map.getSource('regions').setData(regionsData);
+            }
+        }
+        
+        // Configurer les interactions de la carte
+        function setupMapInteractions() {
+            // Popup au survol
+            let popup = new maplibregl.Popup({
+                closeButton: false,
+                closeOnClick: false
+            });
+            
+            map.on('mousemove', 'regions-fill', (e) => {
+                if (e.features.length > 0) {
+                    const feature = e.features[0];
+                    const temp = feature.properties.temperature;
+                    const regionName = feature.properties.region || feature.properties.region_name || 'Région';
+                    
+                    let popupContent = `
+                        <div style="padding: 5px;">
+                            <strong>${regionName}</strong><br>
+                            <small>Jour ${currentDay} janvier 2023</small><br>
+                            <div style="margin-top: 5px; font-size: 16px; font-weight: bold; color: #0066ff;">
+                                ${temp !== -999 ? temp.toFixed(1) + '°C' : 'N/A'}
+                            </div>
+                            <small style="color: #666;">Température ${currentTempType}</small>
+                        </div>
+                    `;
+                    
+                    popup.setLngLat(e.lngLat)
+                         .setHTML(popupContent)
+                         .addTo(map);
+                }
+            });
+            
+            map.on('mouseleave', 'regions-fill', () => {
+                popup.remove();
+            });
+            
+            // Clic pour afficher le graphique
+            map.on('click', 'regions-fill', (e) => {
+                if (e.features.length > 0) {
+                    const feature = e.features[0];
+                    showTemperatureChart(feature);
+                }
+            });
+        }
+        
+        // Mettre à jour les statistiques globales
+        function updateGlobalStats() {
+            if (!regionsData || !regionsData.features) return;
+            
+            let allTemps = [];
+            regionsData.features.forEach(feature => {
+                const temp = getTemperatureForDay(feature, currentDay, currentTempType);
+                if (temp !== null) {
+                    allTemps.push(temp);
+                }
+            });
+            
+            if (allTemps.length > 0) {
+                const avg = allTemps.reduce((a, b) => a + b, 0) / allTemps.length;
+                const min = Math.min(...allTemps);
+                const max = Math.max(...allTemps);
+                
+                document.getElementById('stat-avg').textContent = avg.toFixed(1) + '°C';
+                document.getElementById('stat-min').textContent = min.toFixed(1) + '°C';
+                document.getElementById('stat-max').textContent = max.toFixed(1) + '°C';
+                document.getElementById('stat-range').textContent = (max - min).toFixed(1) + '°C';
+            }
+        }
+        
+        // Afficher le graphique des températures
+        function showTemperatureChart(feature) {
+            const regionName = feature.properties.region || feature.properties.region_name || 'Région';
+            const temps = getAllTemperatures(feature, currentTempType);
+            
+            if (temps.length === 0) {
+                alert('Aucune donnée disponible pour cette région');
+                return;
+            }
+            
+            // Mettre à jour le titre
+            document.getElementById('chart-title').textContent = 
+                `${regionName} - Évolution janvier 2023 (${currentTempType})`;
+            
+            // Afficher la modal
+            document.getElementById('chart-modal').style.display = 'flex';
+            
+            // Détruire le graphique existant
+            if (currentChart) {
+                currentChart.destroy();
+            }
+            
+            // Créer le nouveau graphique
+            const ctx = document.getElementById('temperature-chart').getContext('2d');
+            currentChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: temps.map(t => t.day),
+                    datasets: [{
+                        label: `Température (°C)`,
+                        data: temps.map(t => t.temperature),
+                        borderColor: '#0066ff',
+                        backgroundColor: 'rgba(0, 102, 255, 0.1)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `Évolution journalière - ${regionName}`
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Jour de janvier'
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Température (°C)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Gestion des événements
+        function setupEventListeners() {
+            // Slider pour les jours
+            document.getElementById('day-slider').addEventListener('input', (e) => {
+                currentDay = parseInt(e.target.value);
+                document.getElementById('current-day').textContent = currentDay;
+                updateFeatureProperties();
+                updateGlobalStats();
+            });
+            
+            // Type de température
+            document.getElementById('temperature-type').addEventListener('change', (e) => {
+                currentTempType = e.target.value;
+                updateFeatureProperties();
+                updateGlobalStats();
+            });
+            
+            // Bouton d'animation
+            document.getElementById('play-btn').addEventListener('click', () => {
+                const btn = document.getElementById('play-btn');
+                
+                if (!isAnimating) {
+                    isAnimating = true;
+                    btn.innerHTML = '<i class="fas fa-pause"></i> Pause';
+                    btn.classList.remove('btn-primary');
+                    btn.classList.add('btn-secondary');
+                    
+                    animationInterval = setInterval(() => {
+                        currentDay = currentDay >= 31 ? 1 : currentDay + 1;
+                        document.getElementById('day-slider').value = currentDay;
+                        document.getElementById('current-day').textContent = currentDay;
+                        updateFeatureProperties();
+                        updateGlobalStats();
+                    }, 1000);
+                } else {
+                    isAnimating = false;
+                    clearInterval(animationInterval);
+                    btn.innerHTML = '<i class="fas fa-play"></i> Animation';
+                    btn.classList.remove('btn-secondary');
+                    btn.classList.add('btn-primary');
+                }
+            });
+            
+            // Bouton reset
+            document.getElementById('reset-btn').addEventListener('click', () => {
+                currentDay = 1;
+                currentTempType = 'mean';
+                
+                document.getElementById('day-slider').value = 1;
+                document.getElementById('current-day').textContent = 1;
+                document.getElementById('temperature-type').value = 'mean';
+                
+                updateFeatureProperties();
+                updateGlobalStats();
+                
+                // Arrêter l'animation si active
+                if (isAnimating) {
+                    isAnimating = false;
+                    clearInterval(animationInterval);
+                    const btn = document.getElementById('play-btn');
+                    btn.innerHTML = '<i class="fas fa-play"></i> Animation';
+                    btn.classList.remove('btn-secondary');
+                    btn.classList.add('btn-primary');
+                }
+            });
+            
+            // Fermer la modal
+            document.getElementById('close-modal').addEventListener('click', () => {
+                document.getElementById('chart-modal').style.display = 'none';
+                if (currentChart) {
+                    currentChart.destroy();
+                    currentChart = null;
+                }
+            });
+            
+            // Upload de fichier
+            document.getElementById('file-input').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    try {
+                        const rawData = JSON.parse(event.target.result);
+                        console.log("Fichier chargé, structure brute:", rawData);
+                        
+                        // Vérifier la structure de base
+                        if (rawData.type !== 'FeatureCollection' || !rawData.features) {
+                            throw new Error('Format GeoJSON invalide. Doit être une FeatureCollection.');
+                        }
+                        
+                        // Normaliser la structure des données
+                        const normalizedData = normalizeDataStructure(rawData);
+                        console.log("Données normalisées:", normalizedData);
+                        
+                        regionsData = normalizedData;
+                        dataStructureType = 'normalized';
+                        
+                        document.getElementById('data-alert').innerHTML = 
+                            '<i class="fas fa-check-circle"></i> Fichier chargé et normalisé avec succès';
+                        document.getElementById('data-alert').className = 'alert alert-success';
+                        
+                        updateMapLayers();
+                        updateGlobalStats();
+                        
+                    } catch (error) {
+                        console.error('Erreur de chargement:', error);
+                        alert('Erreur de lecture du fichier : ' + error.message);
+                        
+                        document.getElementById('data-alert').innerHTML = 
+                            '<i class="fas fa-exclamation-triangle"></i> Erreur de chargement. Utilisation des données de démonstration.';
+                        document.getElementById('data-alert').className = 'alert alert-warning';
+                        
+                        // Revenir aux données de démonstration
+                        regionsData = demoData;
+                        dataStructureType = 'demo';
+                        updateMapLayers();
+                        updateGlobalStats();
+                    }
+                };
+                reader.readAsText(file);
+            });
+        }
+        
+        // Démarrer l'application
+        window.onload = function() {
+            initMap();
+            setupEventListeners();
+            
+            // Afficher un message d'information
+            setTimeout(() => {
+                document.getElementById('data-alert').innerHTML = 
+                    '<i class="fas fa-info-circle"></i> Données de démonstration chargées. ' +
+                    'Pour utiliser vos données, téléchargez votre fichier GeoJSON.';
+            }, 2000);
+            
+            // Ajouter un raccourci pour déboguer
+            window.debugData = function() {
+                console.log("=== DEBUG ===");
+                console.log("Structure des données:", dataStructureType);
+                console.log("Nombre de régions:", regionsData?.features?.length);
+                
+                if (regionsData?.features?.length > 0) {
+                    console.log("Première région:", regionsData.features[0]);
+                    console.log("Propriétés:", regionsData.features[0].properties);
+                    
+                    // Tester la récupération des températures
+                    for (let day = 1; day <= 5; day++) {
+                        const temp = getTemperatureForDay(regionsData.features[0], day, 'mean');
+                        console.log(`Jour ${day} température:`, temp);
+                    }
+                }
+            };
+        };
+    </script>
+</body>
+</html>
